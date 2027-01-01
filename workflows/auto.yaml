@@ -1,0 +1,3 @@
+steps:
+  - selector
+  - approval: owner

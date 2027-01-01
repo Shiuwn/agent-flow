@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Agent Flow CLI and stdio entry point."""
+
+import argparse
+import json
+import os
+import sys
+
+os.umask(0o077)
+import engine
+import flow_config as config
+
+
+def main():
+    p = argparse.ArgumentParser(prog="agent-flow")
+    sub = p.add_subparsers(dest="action", required=True)
+    viewer = sub.add_parser("board")
+    viewer.add_argument("--no-open", action="store_true")
+    viewer.add_argument("--port", type=int, default=0)
+    sub.add_parser("workflows")
+    sub.add_parser("mcp")
+    sub.add_parser("plugin-rpc")
+    sub.add_parser("owner-decision")
+    sub.add_parser("review")
+    r = sub.add_parser("run")
+    r.add_argument("name", nargs="?", default="auto")
+    r.add_argument("task")
+    r.add_argument("--cwd", default=os.getcwd())
+    r.add_argument("--wait", action="store_true")
+    for name in (
+        "status",
+        "show",
+        "report",
+        "tree",
+        "approve",
+        "revise",
+        "resume",
+        "pause",
+        "retry",
+        "_work",
+    ):
+        a = sub.add_parser(name)
+        if name == "status":
+            a.add_argument("id", nargs="?", default="")
+        else:
+            a.add_argument("id")
+        if name in ("approve", "revise"):
+            a.add_argument("token")
+        if name in ("revise", "retry"):
+            a.add_argument("message")
+    a = p.parse_args()
+    if os.getenv("AGENT_FLOW_ROLE") and a.action not in (
+        "workflows",
+        "status",
+        "show",
+        "report",
+    ):
+        raise ValueError("A role cannot control or approve workflows")
+    if a.action == "board":
+        import board
+
+        return board.serve(a.port, not a.no_open)
+    if a.action == "_work":
+        return engine.work(a.id)
+    if a.action == "tree":
+        import tracking
+
+        print(tracking.tree(engine.status(a.id, True)))
+        return
+    if a.action == "report":
+        from report import render
+
+        print(render(engine.status(a.id, True)), end="")
+        return
+    if a.action == "mcp":
+        import bridge
+
+        return bridge.serve()
+    if a.action == "owner-decision":
+        result = engine.owner_decision(json.load(sys.stdin))
+    elif a.action == "plugin-rpc":
+        import bridge
+
+        result = bridge.plugin()
+    elif a.action == "review":
+        result = [
+            r
+            for r in engine.status()
+            if r["state"] in ("plan", "owner", "blocked", "failed", "decision")
+        ]
+    elif a.action == "workflows":
+        result = sorted(
+            {
+                p.stem
+                for base in (config.HOME, config.ROOT)
+                for p in (base / "workflows").glob("*.yaml")
+            }
+        )
+    elif a.action == "run":
+        result = engine.start(a.name, a.task, a.cwd, background=not a.wait)
+    elif a.action in ("status", "show"):
+        result = engine.status(a.id, a.action == "show")
+    else:
+        result = engine.decide(
+            a.action, a.id, getattr(a, "token", ""), getattr(a, "message", "")
+        )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        sys.exit(str(e))

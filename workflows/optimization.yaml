@@ -1,0 +1,6 @@
+steps:
+  - architect
+  - approval: plan
+  - developer
+  - parallel: [reviewer, qa, performance]
+  - approval: owner

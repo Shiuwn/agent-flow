@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Flow · 工作流看板</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#18273c;--muted:#617183;--line:#dde4eb;--teal:#007565;--base:#f4f7fa;--lite:#e4f5f0;--orange:#a44d0b}
+body{margin:0;background:var(--base);color:var(--ink);font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button,summary,select{cursor:pointer}
+button{padding:0;border:0;background:none;text-align:left}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #46b6af;outline-offset:2px}
+header,.flex,.tabbar,.row,.brand{display:flex;align-items:center;gap:10px}
+header{background:#112438;color:white;height:64px;padding:0 3vw;justify-content:space-between}
+.brand{font-size:19px;font-weight:680;letter-spacing:-.4px}
+.brand small{font-size:13px;color:#c2cfda;font-weight:400;padding-left:16px;border-left:1px solid #405367;margin-left:6px}
+#sync{font-size:12px;color:#c3dbda}
+#sync:before{content:'';display:inline-block;border-radius:50%;width:7px;height:7px;background:#68e0bf;margin-right:8px}
+#sync.stale:before{background:#f7a853}
+main{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1610px;margin:auto;padding:28px 3vw;gap:28px}
+aside{min-width:0}
+h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:-.5px;line-height:1.4}h2{font-size:16px}h3{font-size:14px}
+small,.muted{font-size:12px;color:var(--muted)}
+.row{justify-content:space-between}
+input,select,textarea{border:1px solid #ced8e3;background:white;padding:9px 12px;border-radius:8px;min-width:0;width:100%}
+input{margin:15px 0 8px}
+select{font-size:13px}
+#runs{margin-top:15px;display:grid;gap:10px;max-height:72vh;overflow:auto;padding:3px}
+.run{border:1px solid var(--line);background:white;width:100%;padding:14px;border-radius:11px;min-width:0;overflow-wrap:anywhere}
+.run:hover,.stage:hover{background:#edf4f6}
+.run.active{border-color:var(--teal);background:#f0fbf8;box-shadow:inset 3px 0 var(--teal)}
+.excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:9px 0;font-size:13px}
+.pill{font-size:12px;line-height:1.8;font-weight:550;color:#516677;background:#eaf0f5;padding:1px 8px;border-radius:6px;white-space:nowrap}
+.good{background:var(--lite);color:var(--teal)}
+.ask{background:#ffeed5;color:var(--orange)}
+.live{color:#2457ac;background:#e8f0ff}
+.fail{color:#af333c;background:#fee5e6}
+.panel{background:white;border:1px solid var(--line);border-radius:13px;overflow:hidden;min-width:0}
+#detail{min-width:0}
+.head{padding:21px 24px}
+.tagline{font-size:12px;margin-bottom:9px;color:var(--muted);flex-wrap:wrap}
+.task{margin:12px 0;color:#374d64;overflow-wrap:anywhere;white-space:pre-wrap}
+.cols{display:grid;grid-template-columns:minmax(210px,26%) minmax(0,1fr);gap:18px;align-items:start;margin-top:18px}
+.headline{padding:17px;border-bottom:1px solid var(--line)}
+.stages{padding:12px}
+.step{position:relative;padding:4px 0 13px 28px}
+.step:before{position:absolute;left:10px;top:20px;bottom:-6px;width:1px;content:"";background:var(--line)}
+.step:last-child:before{display:none}
+.num{position:absolute;left:0;top:13px;text-align:center;width:21px;height:21px;line-height:21px;border-radius:50%;background:#edf1f6;color:#6a7a8d;font-size:11px;font-weight:600}
+.step.now .num{background:#106b61;color:white}
+.step.done .num{background:#d6f3e8;color:#007565}
+.stage{padding:8px;width:100%;border-radius:7px;display:flex;flex-wrap:wrap;align-items:center;gap:5px;justify-content:space-between;font-size:13px;min-height:38px}
+.stage.chosen,.step.now .stage{background:#eef8f6;color:#006958}
+.stage+.stage{margin-top:5px}
+.stage small{font-size:11px}
+.tabbar{overflow:auto;border-bottom:1px solid var(--line);gap:22px;padding:0 19px}
+.tabbar button{font-size:14px;padding:16px 0 13px;white-space:nowrap;border-bottom:3px solid transparent;color:var(--muted)}
+.tabbar .active{color:var(--teal);border-color:var(--teal);font-weight:650}
+.body{padding:19px 21px;overflow-wrap:anywhere}
+.body h2{margin-bottom:12px}.body h2:not(:first-child){margin-top:22px}
+.body p{margin:7px 0}
+.item{border-bottom:1px solid var(--line);padding:12px 0}
+.item:last-child{border:0}
+summary{font-weight:560;overflow-wrap:anywhere}
+.item summary{list-style:none;display:flex;gap:10px;align-items:flex-start}
+.item summary:after{content:"＋";margin-left:auto;color:var(--muted)}
+.item[open] summary:after{content:"−"}
+.item summary::-webkit-details-marker{display:none}
+.note{background:#fff8eb;border:1px solid #f6d9a8;padding:13px 16px;border-radius:9px;margin-bottom:10px}
+.note strong{color:#914500}
+pre{margin:12px 0;font:inherit;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
+code,.mono{font:12px/1.6 ui-monospace,Menlo,monospace}
+.action{border-radius:8px;color:#fff;background:#067363;padding:8px 13px;font-size:13px;font-weight:550}
+.action:hover{background:#05554b}
+.actions{margin:14px 0;flex-wrap:wrap}
+.light{background:#eaf1f4;color:#354c63}.light:hover{background:#dae9ee}
+.empty{text-align:center;padding:44px 14px;color:var(--muted)}
+#feedback{margin-top:10px}
+#message{font-size:13px;color:var(--teal);word-break:break-all}
+@media(max-width:1050px){main{grid-template-columns:220px minmax(0,1fr);gap:15px;padding:16px}.cols{grid-template-columns:1fr}.stages{display:flex;overflow:auto}.step{min-width:155px;padding-bottom:4px}.step:before{display:none}}
+@media(max-width:700px){main{display:block;padding:12px}.brand small{display:none}#runs{display:flex;margin:9px 0 14px}.run{min-width:200px;max-width:240px;padding:10px}.excerpt{-webkit-line-clamp:1}.head,.body{padding:15px}.cols{gap:12px;margin-top:12px}h1{font-size:19px}.tabbar{gap:14px;padding:0 13px}header{padding:0 14px;height:55px}.filters{display:flex;gap:6px;margin-top:8px}.filters input{margin:0}#sync{font-size:11px}.run .row{flex-wrap:wrap}}
+</style></head>
+<body>
+<header><div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path stroke="#60debe" stroke-width="2.4" fill="none" d="M6 7v18m0-9h10q5 0 5-5V7m-5 9q5 0 5 5v4"/><g fill="#70eccd"><circle cx="6" cy="7" r="4"/><circle cx="6" cy="25" r="4"/><circle cx="21" cy="7" r="4"/><circle cx="21" cy="25" r="4"/></g></svg>Agent Flow<small>工作流看板</small></div><div id="sync" class="stale" role="status">正在连接</div></header>
+<main><aside><div class="row"><h2>工作流</h2><small id="count"></small></div><div class="filters"><input id="search" type="search" placeholder="搜索项目、任务或编号" aria-label="搜索工作流"><select id="filter" aria-label="筛选工作流"><option value="all">全部状态</option><option value="attention">需要我处理</option><option value="active">执行中</option><option value="paused">已暂停</option><option value="accepted">已验收</option></select></div><div id="runs"></div></aside>
+<section id="detail"><div class="empty">正在读取本机工作流…</div></section></main>
+<script>
+const $=id=>document.getElementById(id)
+const token=location.hash.slice(1)
+const states={running:'执行中',queued:'排队中',blocked:'需要补充',failed:'执行失败',decision:'待决策',paused:'已暂停',plan:'方案待审批',owner:'等待验收',accepted:'已验收',done:'已完成',pending:'未开始',pass:'通过',rework:'待返工',submitted:'已交付'}
+const workflows={auto:'自动选择',plan:'方案优先',research:'只读调研',feature:'产品开发',billing:'计费专项',optimization:'性能优化',bugfix:'缺陷修复',ui:'界面设计'}
+const needs=['blocked','failed','decision','plan','owner']
+let rows=[],key='',run=null,tab='breakdown',focusRole=null,version='',listVersion='',draft=''
+function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+function box(cls,...kids){const n=el('div',null,cls);n.append(...kids);return n}
+function btn(label,cls,fn){const b=el('button',label,cls);b.onclick=fn;return b}
+function pill(state){return el('span',states[state]||state,'pill '+(['accepted','pass','done'].includes(state)?'good':['failed','rework'].includes(state)?'fail':needs.includes(state)?'ask':state==='running'?'live':''))}
+const project=r=>r.project.split('/').pop(),date=t=>new Date(t*1000).toLocaleString('zh-CN',{hour12:false})
+async function api(path){const res=await fetch(path,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(6000)});if(!res.ok)throw Error(String(res.status));return res.json()}
+function matches(){
+ const f=$('filter').value,q=$('search').value.trim().toLowerCase()
+ return rows.filter(r=>(f==='all'||(f==='attention'?needs.includes(r.state):f==='active'?['running','queued'].includes(r.state):r.state===f))&&[r.project,r.id,r.title,r.workflow].join(' ').toLowerCase().includes(q))
+}
+function select(id){if(key!==id){key=id;draft='';tab='breakdown';focusRole=null;run=null;version='';$('detail').replaceChildren(el('div','读取中…','empty'));if(id)load(id).catch(()=>{$('sync').className='stale';$('sync').textContent='读取失败 · 正在重试'})}drawList()}
+function drawList(){
+ const list=matches()
+ $('count').textContent=list.length+' / '+rows.length
+ const parent=$('runs');parent.replaceChildren()
+ for(const r of list){
+  const b=btn('','run'+(r.id===key?' active':''),()=>select(r.id))
+  b.append(box('row',el('strong',project(r)),pill(r.state)),el('div',r.title,'excerpt'),el('small',r.id,'mono'))
+  parent.append(b)
+ }
+ if(!list.length){parent.append(el('small','没有匹配的流程'));key='';version='';run=null;$('detail').replaceChildren(el('div',rows.length?'请切换筛选条件。':'暂无工作流。在终端运行 agent-flow run "需求描述" 即可开始。','empty panel'))}
+}
+function filter(){const list=matches();select(list.some(r=>r.id===key)?key:list[0]?.id||'')}
+$('search').oninput=$('filter').onchange=filter
+async function load(id){
+ const data=await api('/runs/'+id)
+ if(id!==key||run&&run.updated>data.updated)return
+ const next=JSON.stringify(data)
+ if(next!==version){version=next;run=data;draw()}
+}
+function showTab(name,role=null){tab=name;focusRole=role;draw()}
+function fold(title,txt,badge){
+ const d=el('details',null,'item'),s=el('summary')
+ if(badge)s.append(el('span',badge,'pill'))
+ s.append(el('span',title));d.append(s,el('pre',txt));return d
+}
+function actions(body){
+ if(!needs.includes(run.state)&&run.state!=='paused')return
+ const action=run.approval?'revise':run.state==='paused'?'resume':'retry'
+ const cmd=run.origin==='mc'?'mc flow':'agent-flow'
+ const base=cmd+' '+action+' '+run.id+(run.approval?' '+run.approval:'')
+ const message=el('div');message.id='message';message.setAttribute('role','status')
+ const copy=async text=>{try{await navigator.clipboard.writeText(text);message.textContent='已复制。请核对后在本机终端执行。'}catch{message.textContent=text}}
+ const controls=box('flex actions')
+ if(run.approval)controls.append(btn(run.state==='plan'?'复制批准方案命令':'复制验收命令','action',()=>copy(cmd+' approve '+run.id+' '+run.approval)))
+ if(action!=='resume'){
+  const input=el('textarea');input.id='feedback';input.setAttribute('aria-label','审核意见或重试条件');input.placeholder=run.approval?'填写修改意见':'填写已确认的决定或重试条件';input.value=draft;input.oninput=()=>{draft=input.value}
+  body.append(input)
+ }
+ controls.append(btn(action==='resume'?'复制继续命令':run.approval?'复制退回命令':'复制重试命令',run.approval?'action light':'action',()=>{
+  if(action==='resume')return copy(base)
+  if(!draft.trim()||draft.trim().startsWith('-')){message.textContent='请填写说明，首字符不能是减号。';$('feedback').focus();return}
+  const text=draft.replace(/[\x00-\x1f\x7f]/g,' ').trim()
+  copy(base+" '"+text.replaceAll("'","'\\''")+"'")
+ }))
+ body.append(controls,message,el('small','仅复制命令，不会自动执行。最终验收不触发合并或发布。'))
+}
+function breakdown(body){
+ const by=kind=>run.items.filter(i=>i.kind===kind)
+ const decisions=by('B')
+ if(decisions.length){
+  body.append(el('h2','待决策 · '+decisions.length))
+  for(const i of decisions){body.append(box('note',el('strong',i.code+'  '+i.role.toUpperCase()),el('p',i.text.replace(/^blocked[。:： ]*/i,''))))}
+ }
+ if(run.error)body.append(box('note',el('p',run.error)))
+ if(!decisions.length&&needs.includes(run.state)&&!run.approval){
+  for(const r of run.reports.filter(r=>r.cycle===run.cycle&&r.status!=='pass'))body.append(box('note',el('strong',r.role),el('pre',r.report)))
+ }
+ actions(body)
+ for(const [kind,label] of [['T','实施子任务'],['AC','验收用例']]){
+  const group=by(kind);if(!group.length)continue
+  body.append(el('h2',label+' · '+group.length))
+  for(const i of group){const title=i.text.split(/[。\n]/)[0];body.append(fold(title.slice(0,72),i.text,i.code))}
+ }
+ if(!run.items.length)body.append(el('p','暂无编号拆解项。可在「角色交付」查看原始报告。','muted'))
+ if(by('AC').length)body.append(el('p','验收用例是待核验的标准，不代表测试已经通过。','muted'))
+}
+function reports(body){
+ if(focusRole){body.append(box('row',el('h2',focusRole.name),btn('全部角色','action light',()=>showTab('reports'))))}
+ const selected=run.reports.map((r,i)=>[r,i]).filter(([r])=>!focusRole||r.role===focusRole.role).reverse()
+ if(!selected.length)body.append(el('p','该阶段尚无交付材料。','muted'))
+ for(const [r,i] of selected){
+  const d=fold(r.role+' · 第 '+r.cycle+' 轮 · '+(states[r.status]||r.status),r.report,'#'+(i+1))
+  d.open=i===selected[0][1]
+  for(const [label,values] of [['证据',r.evidence],['未验证',r.unverified]]){
+   if(values.length)d.append(el('h3',label),el('pre',values.join('\n')))
+  }
+  d.append(el('small','版本 '+r.revision.slice(0,12)));body.append(d)
+ }
+}
+function draw(){
+ const parent=$('detail')
+ const head=box('panel head',box('flex tagline',el('span',run.id,'mono'),el('span',run.origin==='mc'?'MC 启动':'独立启动'),el('span','第 '+run.cycle+' 轮'),el('span',date(run.updated)+' 更新')),box('row',el('h1',project(run)+' / '+(workflows[run.workflow]||run.workflow)),pill(run.state)),el('div',run.task,'task'))
+ if(run.routing)head.append(el('div','选择依据 · '+run.routing.reason,'muted'))
+ if(run.source_dirty)head.append(el('div','基于提交 '+run.base.slice(0,9)+'，原目录未提交的修改未包含在内。','muted'))
+ const stages=box('stages'),side=box('panel',box('row headline',el('h2','执行阶段'),el('small',(run.step+1)+' / '+run.pipeline.length)),stages)
+ for(const step of run.pipeline){
+  const here=step.index===run.step
+  const n=box('step '+(step.state==='done'?'done':here?'now':''),el('span',step.state==='done'||step.state==='accepted'?'✓':step.index+1,'num'))
+  for(const member of step.members){
+   const button=btn('','stage'+(focusRole?.role===member.role?' chosen':''),()=>showTab(step.gate?'breakdown':'reports',step.gate?null:member))
+   button.append(el('span',member.name),el('small',states[member.state]||member.state))
+   n.append(button)
+  }
+  stages.append(n)
+ }
+ const tabs=box('tabbar'),body=box('body')
+ for(const [id,label] of [['breakdown','任务拆解'],['reports','角色交付 '+run.reports.length],['history','执行记录'],['files','交付文件']])tabs.append(btn(label,tab===id?'active':'',()=>showTab(id)))
+ if(tab==='breakdown')breakdown(body)
+ if(tab==='reports')reports(body)
+ if(tab==='history')for(const event of [...run.history].reverse())body.append(box('item',box('row',el('strong',event.action),pill(event.state)),el('small',date(event.at)+' · 第 '+event.cycle+' 轮')))
+ if(tab==='files'){
+  for(const [label,value] of [['工作树',run.path],['分支',run.branch],['基线',run.base],['补丁',run.patch||'尚无补丁'],['版本',run.revision]])body.append(box('item',el('h3',label),el('code',value)))
+  body.append(el('pre','agent-flow report '+run.id))
+ }
+ parent.replaceChildren(head,box('cols',side,box('panel',tabs,body)))
+}
+async function sync(){
+ try{
+  const next=await api('/runs'),signature=JSON.stringify(next)
+  if(listVersion!==signature){listVersion=signature;rows=next;const list=matches();const nextId=list.some(r=>r.id===key)?key:list[0]?.id||'';if(nextId!==key){key=nextId;run=null;version='';draft='';tab='breakdown';focusRole=null;$('detail').replaceChildren()}drawList()}
+  if(key)await load(key)
+  $('sync').textContent='本机已同步 · '+new Date().toLocaleTimeString('zh-CN');$('sync').className=''
+ }catch{$('sync').className='stale';$('sync').textContent='连接中断 · 正在重试'}
+ finally{setTimeout(sync,3000)}
+}
+sync()
+</script></body></html>

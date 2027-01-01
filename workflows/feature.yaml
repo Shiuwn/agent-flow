@@ -1,0 +1,8 @@
+steps:
+  - pm
+  - parallel: [architect, designer]
+  - approval: plan
+  - developer
+  - parallel: [reviewer, qa]
+  - acceptance
+  - approval: owner

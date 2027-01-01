@@ -1,0 +1,11 @@
+__pycache__/
+.ruff_cache/
+.venv/
+*.pyc
+projects/*
+!projects/demo.yaml
+.env*
+.agent-flow/
+runs.sqlite*
+artifacts/
+worktrees/
