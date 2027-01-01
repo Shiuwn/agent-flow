@@ -4,7 +4,7 @@
 
 ## 开始使用
 
-需要 macOS 或 Linux、Python 3.11+、PyYAML 6、Git 和支持下述参数的 Codex CLI。默认执行真实 Codex，使用本机登录和额度。仅在自己信任的仓库运行。
+需要 macOS 或 Linux、Python 3.11+、PyYAML 6、Git 和一个可用的执行器。默认配置调用 Codex CLI，使用本机登录和额度。选择下方通用执行器时无需安装 Codex。仅在自己信任的仓库运行。
 
 ```sh
 git clone https://github.com/Shiuwn/agent-flow.git
@@ -56,10 +56,34 @@ agent-flow revise "$ID" "$NEW_VERSION" "补充超时后重试和重复提交场�
 ## 审批、返工和恢复
 
 - plan 和 owner 是两个独立的人工关口。版本绑定需求、配置、历史报告、修改意见和 Git 工作树快照。快照包含 HEAD、暂存和未暂存差异及 Git 可见的新文件，不覆盖 ignored 文件、外部服务和运行环境。工作树变动后旧版本会被拒绝。恢复到审查版本再操作；需要改变范围时开启新流程。
-- 每个角色单独运行 Codex，只有 developer 请求 workspace-write，其他角色请求 read-only。检查到只读阶段改动 Git 内容会停止。所有角色都需要证据。方案审批之前的 PM、架构师和设计师若明确通过且没有编号待决策问题，可以把后续验证事项保留在 unverified 中交接。当前阶段缺条件时必须明确返回 blocked。其他阶段仍会拦截未验证项，开发空补丁也不能通过。执行失败为 failed，缺少条件为 blocked，审核退回为 rework。开发后退回自动回到开发，独立复验。默认第 3 次失败转 decision，等待你处理。通过只代表该角色报告通过，无法证明报告本身完全真实。
+- 每个角色单独启动执行器，只有 developer 请求 workspace-write，其他角色请求 read-only。检查到只读阶段改动 Git 内容会停止。所有角色都需要证据。方案审批之前的 PM、架构师和设计师若明确通过且没有编号待决策问题，可以把后续验证事项保留在 unverified 中交接。当前阶段缺条件时必须明确返回 blocked。其他阶段仍会拦截未验证项，开发空补丁也不能通过。执行失败为 failed，缺少条件为 blocked，审核退回为 rework。开发后退回自动回到开发，独立复验。默认第 3 次失败转 decision，等待你处理。通过只代表该角色报告通过，无法证明报告本身完全真实。
 - `agent-flow pause "$ID"` 在当前阶段结束后暂停。`agent-flow resume "$ID"` 手动继续。进程异常退出后如状态仍是 running，resume 会检查锁，确认无运行者后转 failed。先检查工作树和仍在运行的子进程，避免重复执行。`agent-flow retry "$ID" "依赖已备齐，重新验证"` 只用于 failed、blocked 或 decision。不会自动重试超时调用。验收 accepted 仅记入记录，不自动合并、推送、部署、支付或清除工作树。
 - 数据默认保存在 ~/.agent-flow，使用 AGENT_FLOW_HOME 可切换实例。runs.sqlite 是本地明文状态库，artifacts/ 保存每轮结果、日志和补丁，worktrees/ 是交付工作区。敏感信息不要放入任务。验收后自行保留改动并按项目规则合并；确认已合并且无未提交改动时才用 git worktree remove 移除。
-- 运行环境继承本机权限与可见凭据。只读、写入限制取决于 Codex 沙箱、工具配置和执行器。本机所有者 CLI 是操作约定，不提供多用户身份认证。角色和自定义程序不可视为强隔离的安全边界。
+- 运行环境继承本机权限与可见凭据。只读、写入限制取决于执行器的沙箱和工具配置。本机所有者 CLI 是操作约定，不提供多用户身份认证。角色和自定义程序不可视为强隔离的安全边界。
+
+## 在没有 Codex 的环境运行
+
+将以下配置保存到 `~/.agent-flow/config.yaml`，把路径换成平台提供的可执行适配器。一次配置覆盖自动分诊和全部角色。已有项目的角色级覆盖优先，已有运行沿用启动时的配置。运行命令不变。
+
+```yaml
+executor: host
+parallelism: 3
+max_failures: 3
+timeout_seconds: 1800
+executors:
+  host:
+    type: json-stdio
+    command: [/absolute/path/to/platform-adapter]
+```
+
+每个角色在独立进程中运行，当前目录为本轮 Git 工作树。适配器从 stdin 读取一个 UTF-8 JSON 对象。
+
+- `version` 固定为 1，`model` 为可选模型名或 null。
+- `mode` 为 `read-only` 或 `workspace-write`。适配器负责落实权限，无法保证时应停止并返回非零退出码。
+- `instructions` 是阶段说明，`context` 包含 role、task、output_schema 和当前阶段的交接数据。模型需要同时得到说明和上下文。
+- stdout 只写符合 `context.output_schema` 的一个 JSON 对象。自动分诊输出 workflow、reason 和 low_risk_fix，其余角色输出 status、report、evidence 和 unverified。日志写 stderr。失败不会回退到 Codex。
+
+可参考 `tests/test_engine.py` 中的 `test_platform_without_codex` 查看模拟接入。普通聊天 CLI 需要适配输入输出和权限才能用于执行。仅让平台调用 MCP 时，无需实现执行器。
 
 ## 扩展
 

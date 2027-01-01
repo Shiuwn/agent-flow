@@ -6,6 +6,8 @@ from pathlib import Path
 
 import yaml
 
+from adapters import ADAPTERS
+
 ROOT = Path(__file__).resolve().parent
 HOME = Path(os.getenv("AGENT_FLOW_HOME", Path.home() / ".agent-flow")).expanduser().resolve()
 
@@ -86,17 +88,17 @@ def compile_flow(name, project):
             spec = cfg["executors"].get(key, {})
             cmd = spec.get("command")
             check(
-                spec.get("type") in ("codex", "command")
+                spec.get("type") in ADAPTERS
                 and isinstance(cmd, list)
                 and cmd
                 and all(isinstance(s, str) and s for s in cmd),
                 "Unknown executor or invalid argv",
             )
-            roles[role] = dict(
-                prompt=prompt + "\n" + proj.get("roles", {}).get(role, ""),
-                executor=spec,
-                model=proj.get("models", {}).get(role),
-            )
+            roles[role] = {
+                "prompt": prompt + "\n" + proj.get("roles", {}).get(role, ""),
+                "executor": spec,
+                "model": proj.get("models", {}).get(role),
+            }
         steps.append(names)
     check(
         len(steps) >= 2 and steps[-1] == "owner" and steps.count("owner") == 1,

@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -86,6 +87,47 @@ class EngineTests(unittest.TestCase):
     def run_flow(self, task="ok", name="bugfix"):
         return e.start(name, task, self.repo, background=False)
 
+    def test_platform_without_codex(self):
+        adapter = self.home / "platform.py"
+        adapter.write_text("""import json, os, sys, shutil
+from pathlib import Path
+assert shutil.which("codex") is None
+assert len(sys.argv) == 1
+req = json.load(sys.stdin)
+ctx = req["context"]
+role = ctx["role"]
+assert req["version"] == 1 and req["instructions"]
+assert req["mode"] == ("workspace-write" if role == "developer" else "read-only")
+assert role == os.environ["AGENT_FLOW_ROLE"]
+if role == "selector":
+    result = dict(workflow="plan", reason="spec", low_risk_fix=False)
+else:
+    if role == "developer":
+        Path("new.txt").write_text("done")
+    if role in ("reviewer", "qa"):
+        assert Path("new.txt").read_text() == "done"
+    result = dict(status="pass", report=role, evidence=["checked"], unverified=[])
+assert set(result) == set(ctx["output_schema"]["required"])
+print(json.dumps(result))
+""")
+        config = yaml.safe_load((self.home / "config.yaml").read_text())
+        config.update(
+            executor="platform",
+            executors={
+                "platform": {"type": "json-stdio", "command": [sys.executable, str(adapter)]}
+            },
+        )
+        (self.home / "config.yaml").write_text(yaml.safe_dump(config))
+        tools = self.home / "tools"
+        tools.mkdir()
+        (tools / "git").symlink_to(shutil.which("git"))
+        with patch.dict(os.environ, PATH=str(tools)):
+            job = self.run_flow("implement export", "auto")
+            self.assertEqual(job["state"], "plan", job)
+            for state in ("owner", "accepted"):
+                job = e.decide("approve", job["id"], job["approval"], background=False)
+                self.assertEqual(job["state"], state, job)
+
     def test_parallel_and_acceptance(self):
         j = self.run_flow("parallel")
         self.assertEqual(j["state"], "owner", j)
@@ -167,6 +209,7 @@ class EngineTests(unittest.TestCase):
         with patch.dict(os.environ, AGENT_FLOW_ROLE="reviewer"):
             p = subprocess.run(
                 [sys.executable, cfg.ROOT / "agent-flow", "approve", j["id"], j["approval"]],
+                check=False,
                 capture_output=True,
             )
         self.assertNotEqual(p.returncode, 0)
